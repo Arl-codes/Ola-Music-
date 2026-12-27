@@ -46,7 +46,13 @@
     --ios-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   }
   *,*::before,*::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
- html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-font-smoothing: antialiased; min-height: 100vh; min-height: 100dvh; overflow-x: clip; overflow-y: auto; font-size: 15px; -webkit-overflow-scrolling: touch; transition: background 0.6s ease, color 0.4s ease; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: var(--font-ui); -webkit-font-smoothing: antialiased;
+    min-height: 100vh; min-height: 100dvh; overflow-x: hidden; font-size: 15px;
+    overscroll-behavior-y: none; -webkit-overflow-scrolling: touch;
+    transition: background 0.6s ease, color 0.4s ease;
+  }
   body { user-select: none; }
   button {
     font-family: inherit; color: inherit; background: none; border: none; padding: 0;
@@ -1121,7 +1127,7 @@
       <h1 class="np-title" id="npTitle">No Track Selected</h1>
       <p class="np-subtitle" id="npSubtitle">Import a folder or drag audio onto the page</p>
       <p class="np-artist" id="npArtist">—</p>
-      <p class="np-format" id="npFormatSub">ZERO DEMO · ADAPTIVE GLASS</p>
+      <p class="np-format" id="npFormatSub">LOCAL AUDIO · ADAPTIVE GLASS</p>
     </div>
 
     <div class="np-dial-area" id="playerArea">
@@ -1610,7 +1616,7 @@
 
 <script>
 /* ============================================================
-   STATE — FRESH START (ZERO DEMO TRACKS)
+   STATE — FRESH START (LOCAL LIBRARY TRACKS)
    ============================================================ */
 const state = {
   tracks: [],
@@ -3065,7 +3071,7 @@ function renderListen() {
     $('#npArtist').textContent = '—';
     $('#npIndex').textContent = 'N° 00';
     $('#npFormatLine').textContent = 'EMPTY';
-    $('#npFormatSub').textContent = 'ZERO DEMO · ADD SOURCE IN LIBRARY';
+    $('#npFormatSub').textContent = 'ADD SOURCE IN LIBRARY';
     $('#minTitle').textContent = 'No Track Selected';
     $('#minArtist').textContent = 'Import audio files';
     if (minArt) {
@@ -3950,8 +3956,7 @@ function nextTrack(forceImmediate = false) {
     } else {
       nextIdx = state.currentIndex + 1;
       if (nextIdx >= state.tracks.length) {
-        if (state.repeat === 'all') nextIdx = 0;
-        else { pauseCurrent(); return; }
+        nextIdx = 0;
       }
     }
   }
@@ -5288,6 +5293,153 @@ document.addEventListener('DOMContentLoaded', async () => {
     setTimeout(() => { if (loaderEl) loaderEl.style.display = 'none'; }, 500);
   }, 550);
 });
+
+/* =========================================================
+   BACK GESTURE NAVIGATION + DOUBLE-BACK EXIT + MINI SWIPE
+   ========================================================= */
+let _olaBackExitArmed = false;
+let _olaBackExitTimer = null;
+let _olaPopBusy = false;
+
+function armOlaBackGuard() {
+  try {
+    history.pushState({ olaBackGuard: true, ts: Date.now() }, '', location.href);
+  } catch (err) {}
+}
+
+function handleOlaBackGesture() {
+  if (_olaPopBusy) return;
+  _olaPopBusy = true;
+
+  const fullLyrics = document.getElementById('fullLyricsOverlay');
+  if (fullLyrics && fullLyrics.classList.contains('open')) {
+    if (typeof closeFullLyrics === 'function') closeFullLyrics();
+    armOlaBackGuard();
+    _olaPopBusy = false;
+    return;
+  }
+
+  const openModal = document.querySelector('.modal-backdrop.open');
+  if (openModal) {
+    openModal.classList.remove('open');
+    armOlaBackGuard();
+    _olaPopBusy = false;
+    return;
+  }
+
+  if (typeof state !== 'undefined' && state.screen !== 'library') {
+    if (typeof goTo === 'function') goTo('library');
+    armOlaBackGuard();
+    _olaPopBusy = false;
+    return;
+  }
+
+  if (_olaBackExitArmed) {
+    clearTimeout(_olaBackExitTimer);
+    _olaBackExitArmed = false;
+    _olaPopBusy = false;
+    try {
+      history.go(-2);
+    } catch (err) {
+      try { window.close(); } catch (e2) {}
+    }
+    return;
+  }
+
+  _olaBackExitArmed = true;
+  armOlaBackGuard();
+  if (typeof showToast === 'function') {
+    showToast('Press back again to exit');
+  }
+  clearTimeout(_olaBackExitTimer);
+  _olaBackExitTimer = setTimeout(() => {
+    _olaBackExitArmed = false;
+  }, 2000);
+  _olaPopBusy = false;
+}
+
+window.addEventListener('popstate', () => {
+  handleOlaBackGesture();
+});
+
+function initMiniPlayerSwipe() {
+  const mini = document.getElementById('miniPlayer');
+  if (!mini || mini.dataset.swipeBound === '1') return;
+  mini.dataset.swipeBound = '1';
+  mini.style.touchAction = 'pan-y';
+
+  let tracking = false;
+  let startX = 0;
+  let startY = 0;
+  let deltaX = 0;
+  let blockClickOnce = false;
+
+  mini.addEventListener('click', (e) => {
+    if (blockClickOnce) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      blockClickOnce = false;
+    }
+  }, true);
+
+  mini.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.mini-btn')) return;
+    if (!mini.classList.contains('visible')) return;
+    tracking = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    deltaX = 0;
+    mini.style.transition = 'none';
+    try { mini.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  mini.addEventListener('pointermove', (e) => {
+    if (!tracking) return;
+    const mx = e.clientX - startX;
+    const my = e.clientY - startY;
+    if (Math.abs(my) > Math.abs(mx) * 1.35 && Math.abs(deltaX) < 10) return;
+    deltaX = Math.max(-135, Math.min(135, mx));
+    const tilt = (deltaX * 0.022).toFixed(2);
+    const scale = (1 - Math.min(0.03, Math.abs(deltaX) / 3600)).toFixed(3);
+    mini.style.transform = `translate3d(calc(-50% + ${deltaX}px), 0, 0) scale(${scale}) rotate(${tilt}deg)`;
+  });
+
+  const endSwipe = (e) => {
+    if (!tracking) return;
+    tracking = false;
+    try { mini.releasePointerCapture(e.pointerId); } catch (err) {}
+
+    const threshold = 58;
+    const goNext = deltaX <= -threshold;
+    const goPrev = deltaX >= threshold;
+
+    mini.style.transition = 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease';
+    if (goNext || goPrev) {
+      blockClickOnce = true;
+      const slideOutX = goNext ? -88 : 88;
+      mini.style.transform = `translate3d(calc(-50% + ${slideOutX}px), 0, 0) scale(0.96)`;
+      if (goNext && typeof nextTrack === 'function') nextTrack(true);
+      if (goPrev && typeof prevTrack === 'function') prevTrack();
+      setTimeout(() => {
+        mini.style.transform = 'translate3d(-50%, 0, 0) scale(1)';
+        setTimeout(() => { mini.style.transition = ''; }, 360);
+      }, 120);
+    } else {
+      mini.style.transform = 'translate3d(-50%, 0, 0) scale(1)';
+      setTimeout(() => { mini.style.transition = ''; }, 360);
+    }
+    deltaX = 0;
+  };
+
+  mini.addEventListener('pointerup', endSwipe);
+  mini.addEventListener('pointercancel', endSwipe);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  armOlaBackGuard();
+  initMiniPlayerSwipe();
+});
+
 </script>
 </body>
 </html>
