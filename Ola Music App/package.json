@@ -1,0 +1,19 @@
+{
+  "name": "ola-music-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OLA MUSiC — Local-first tactile music player wrapped with Capacitor",
+  "scripts": {
+    "cap:init": "cap init \"OLA MUSiC\" com.olamusic.app --web-dir www",
+    "cap:add:android": "cap add android",
+    "cap:sync": "cap sync android",
+    "cap:open:android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/android": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  }
+}
