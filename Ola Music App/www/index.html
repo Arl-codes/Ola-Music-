@@ -5656,6 +5656,135 @@ async function init() {
   rafId = requestAnimationFrame(tick);
 }
 
+  function setupPWA() {
+  try {
+    const absLogo = new URL('./logo.png', location.href).href;
+
+    // Also update favicon & apple-touch-icon to absolute URLs
+    const fav = document.querySelector('link[rel="icon"]');
+    if (fav) fav.href = absLogo;
+    const apple = document.querySelector('link[rel="apple-touch-icon"]');
+    if (apple) apple.href = absLogo;
+
+    const manifest = {
+      name: 'OLA MUSiC',
+      short_name: 'OLA',
+      description: 'Tactile local-first music player with color-adaptive glass UI.',
+      start_url: new URL('./', location.href).href,
+      scope: new URL('./', location.href).href,
+      display: 'standalone',
+      background_color: '#000000',
+      theme_color: '#000000',
+      icons: [
+        { src: absLogo, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+        { src: absLogo, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      ]
+    };
+    const mBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = URL.createObjectURL(mBlob);
+    document.head.appendChild(link);
+  } catch (e) {}
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const row = document.getElementById('pwaInstallRow');
+    if (row) row.style.display = 'flex';
+  });
+}
+
+  function wireBackGestureHandling() {
+  try {
+    history.replaceState({ olaScreen: 'root' }, '');
+    history.pushState({ olaScreen: 'guard' }, '');
+  } catch (e) {}
+
+  window.addEventListener('popstate', () => {
+    // 1. Close full-screen lyrics first
+    const fl = document.getElementById('fullLyricsOverlay');
+    if (fl && fl.classList.contains('open')) {
+      closeFullLyrics();
+      pushAppHistoryState('guard');
+      return;
+    }
+    // 2. Close any open modal
+    const openModals = $$('.modal-backdrop.open, .fl-backdrop.open');
+    if (openModals.length > 0) {
+      openModals.forEach(m => m.classList.remove('open'));
+      pushAppHistoryState('guard');
+      return;
+    }
+    // 3. Back out of Now Playing player -> previous tab
+    if (state.screen === 'listen') {
+      goTo(state.lastNonListenScreen || 'library');
+      pushAppHistoryState('guard');
+      return;
+    }
+    // 4. Back out of Settings / Profile -> Library
+    if (state.screen !== 'library') {
+      goTo('library');
+      pushAppHistoryState('guard');
+      return;
+    }
+    // 5. On Library (root): require double back within 2s to exit
+    const now = Date.now();
+    if (now - _lastBackPressTime < 2000) {
+      persistPlaybackStateNow();
+      return; // allow browser/app to exit on 2nd back
+    }
+    _lastBackPressTime = now;
+    showToast('Press back again to exit');
+    pushAppHistoryState('guard');
+  });
+}
+
+  function wireBackGestureHandling() {
+  try {
+    history.replaceState({ olaScreen: 'root' }, '');
+    history.pushState({ olaScreen: 'guard' }, '');
+  } catch (e) {}
+
+  window.addEventListener('popstate', () => {
+    // 1. Close full-screen lyrics first
+    const fl = document.getElementById('fullLyricsOverlay');
+    if (fl && fl.classList.contains('open')) {
+      closeFullLyrics();
+      pushAppHistoryState('guard');
+      return;
+    }
+    // 2. Close any open modal
+    const openModals = $$('.modal-backdrop.open, .fl-backdrop.open');
+    if (openModals.length > 0) {
+      openModals.forEach(m => m.classList.remove('open'));
+      pushAppHistoryState('guard');
+      return;
+    }
+    // 3. Back out of Now Playing player -> previous tab
+    if (state.screen === 'listen') {
+      goTo(state.lastNonListenScreen || 'library');
+      pushAppHistoryState('guard');
+      return;
+    }
+    // 4. Back out of Settings / Profile -> Library
+    if (state.screen !== 'library') {
+      goTo('library');
+      pushAppHistoryState('guard');
+      return;
+    }
+    // 5. On Library (root): require double back within 2s to exit
+    const now = Date.now();
+    if (now - _lastBackPressTime < 2000) {
+      persistPlaybackStateNow();
+      return; // allow browser/app to exit on 2nd back
+    }
+    _lastBackPressTime = now;
+    showToast('Press back again to exit');
+    pushAppHistoryState('guard');
+  });
+}
+
 init();
 </script>
 </body>
